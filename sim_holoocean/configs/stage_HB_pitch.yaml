@@ -1,0 +1,64 @@
+# sim_holoocean/configs/stage_HB_pitch.yaml
+#
+# Open-loop pitch-transient dynamics probe (no MPPI). Measures T_pitch, the
+# pitch step-response time constant, on HoloOcean's Fossen full-order torpedo
+# via an open-loop anti-symmetric stern-plane pitch step, swept across
+# ticks_per_sec to resolve tick-rate convergence and anchor the vertical C2
+# bandwidth condition (accompanying paper, Sec. 3.2). This is a plant-
+# characterization probe: no MPPI, no Frenet tracking.
+#
+# References:
+# - Vertical C2 condition: T_pitch is the pitch/depth-channel time constant the
+#   closed-loop tracker's vertical demand must respect (accompanying paper, Sec. 3.2).
+# - Pitch input: anti-symmetric stern planes (idx0=+δ / idx2=-δ → pure pitch;
+#   +pitch = nose-up).
+# - Tick-rate note: the Fossen integration step equals the tick period, so
+#   ≥300 Hz is required (300 Hz converged <1% vs 600 Hz; 30 Hz under-resolves).
+
+# --- Stage metadata ---------------------------------------------------------
+stage: HB
+run_tag: pitch_transient
+scenario: pitch_transient          # sim_holoocean.scenarios.pitch_transient.main
+engine: ho                         # truth plant = HoloOcean Fossen torpedo
+git_commit: ""                     # filled at runtime (rev-parse HEAD)
+
+# --- HoloOcean env (truth plant — same torpedo baseline as the bring-up) -----
+# Reuses build_torpedo_scenario from scenarios/mppi_ho_bringup.py
+# (CL_delta=3.0, fin ±15°, r_bg=[0,0,0], r_bb=[0,0,-0.04], GM=0.04 m).
+world: OpenWater
+package_name: Ocean
+spawn_depth: 50.0                  # m, NWU spawn z = -50 (±30 m margin for pitch climb/dive)
+
+# --- Open-loop pitch step ---------------------------------------------------
+rpm: 900                           # cruise (~1.5 m/s; k_rpm anchor: 600·1.5=900)
+fin_deg: 10.0                      # anti-symmetric stern-plane step (idx0=+10°, idx2=-10°);
+                                   #   moderate, well inside ±15° cap → no instability
+t_end: 30.0                        # s — transient settle + steady pitch reached
+fit_window: 10.0                   # s — steady-state averaging window (last N s)
+
+# --- Tick-rate convergence sweep --------------------------------------------
+# One CSV per rate: pitch_transient_rpm900_t<rate>.csv. Convergence criterion:
+#   |T_pitch(300) - T_pitch(600)| / T_pitch(600) < 0.05  (5%)
+# 30 Hz is expected to differ materially (documents the 30 Hz caveat).
+ticks_per_sec: [30, 100, 300, 600]
+
+# --- Output schema (CSV columns; analysis/pitch_fit.py consumes these) -------
+out_schema:
+  - t
+  - x
+  - y
+  - z
+  - roll
+  - pitch_rad
+  - pitch_deg
+  - yaw
+  - u
+  - v
+  - w
+  - p
+  - q
+  - r
+  - vz_ned
+  - stern_cmd_deg
+  - rpm
+  - ticks_per_sec

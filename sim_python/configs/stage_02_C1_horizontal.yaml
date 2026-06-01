@@ -1,0 +1,90 @@
+# sim_python/configs/stage_02_C1_horizontal.yaml
+#
+# C1 horizontal-curvature sweep config (trimmed grid, 4320 rows).
+#
+# Total grid: 12 · 3 · 3 · 4 · 10 = 4320 rows (κ_h × u_target × V̄_c
+# × controller × seeds).
+# Reproduces the C1 horizontal geometric feasibility wall
+# (accompanying paper, Sec. 4.1; fig_02_C1_main).
+#
+# Notes:
+# - C1 is a controller-free necessity wall (accompanying paper, Sec. 3.1):
+#   the failure rate stays ≥ 95% above the wall regardless of controller.
+# - The MPPI anchor is locked at λ=0.3 (guarded inside
+#   controller_zoo.make_mppi_controller).
+# - The controller axis is a STRING; it is resolved inside the joblib
+#   worker via controller_zoo.get_controller (no closures pickled across
+#   the process boundary).
+
+# --- Stage metadata ----------------------------------------------------------
+stage: 02
+run_tag: c1_horizontal
+scenario: c1_probe
+engine: py
+git_commit: ""                  # filled at runtime by the dispatcher
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- Sampling axes (Cartesian grid + M seeds per cell) ----------------------
+sampling:
+  type: cartesian_grid
+  axes:
+    # κ_h_max scan: 12 points crossing 1/R_min wall (≈ 0.140 /m at u=1.5).
+    # 4 below the wall, ~2 at edge, ~6 above — sufficient for sigmoid fit
+    # of the trackable-rate vs κ edge.
+    kappa_h_max:
+      values: [0.06, 0.08, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.27, 0.30]
+    # Surge cruise targets: low / nominal / high (sufficient for the
+    # edge-line plot Δ < 5% check).
+    u_target:
+      values: [0.8, 1.5, 2.2]
+    # Mean horizontal current magnitude — 2 levels for the additive C1 test
+    # (no-current vs moderate-current).
+    V_bar_c:
+      values: [0.0, 0.15]
+    # Controller axis (string; resolved inside the worker via
+    # controller_zoo.get_controller). The controller-free necessity test
+    # requires all 4 — failure rate ≥ 95% in the over-wall regime
+    # regardless of which controller is in the loop.
+    controller:
+      values: ["P", "LOS", "openloop", "mppi"]
+  n_seeds_per_grid: 5            # M = 5 per cell (5 seeds give s.e.≈0.45σ,
+                                 # adequate for the C1 controller-free
+                                 # necessity signal, which is BINARY).
+  seed_master: 42                # per-row seed = seed_master*10000 + row_idx
+
+# --- Locked MPPI anchor (consumed by `mppi` rows) --------------------------
+# Top-level (lambda, Sigma_scale, K, H) are read by controller_zoo.make_mppi_controller
+# directly; the mppi_base nested block carries Σ_diag_base × Sigma_scale →
+# Σ_diag, rollout_dt, cost_w.
+# All values inherit from sim_python/configs/nominal_anchor.yaml (the λ-guard
+# asserts λ=0.3 at controller instantiation).
+lambda: 0.3                       # locked anchor (λ-guard)
+Sigma_scale: 0.5                  # → Σ_diag = [0.05, 0.05] × 0.5 = [0.025, 0.025]
+K: 50                             # locked anchor
+H: 20                             # locked anchor
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]   # [u_cmd m²/s², r_cmd rad²/s²]
+  rollout_dt: 0.05                # s; preview = H * rollout_dt ≈ T_r
+  cost_w:
+    e_perp: 10.0                  # cross-track penalty (10:1:0.1 ratio)
+    e_psi: 1.0                    # heading-error penalty
+    u_drift: 0.1                  # surge-deviation penalty
+    w_r: 0.5                      # control-effort term (locked anchor)
+
+# Non-MPPI rows (P / LOS / openloop) ignore the mppi_base block. The
+# sampler emits one row per (κ, u, V̄_c, controller, seed) tuple
+# regardless; the dispatcher / scenario reads the controller string and
+# dispatches to controller_zoo.get_controller(name, ...).
+
+# --- Simulation timing -------------------------------------------------------
+# Note: per-row u_target overrides this default for the sweep (sampling
+# axis u_target). t_end and dt are global.
+sim:
+  u_target: 1.5
+  t_end: 60.0                     # s; hard cap on spiral non-termination
+  dt: 0.01                        # s; outer integration step
+
+# --- Parallel dispatcher ----------------------------------------------------
+parallel:
+  n_jobs: 14                      # joblib loky workers
+  timeout_s: 14400                # 4 h hard cap (≈ 1.4 h wall expected)

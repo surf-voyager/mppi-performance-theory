@@ -1,0 +1,89 @@
+# sim_python/configs/stage_03_C2_non_accumulation.yaml
+#
+# Non-accumulation sweep: tests that transient errors from successive
+# curvature onsets do not accumulate when onsets are spaced beyond s95.
+#
+# Total grid: 5 · 5 · 3 · 2 · 1 = 150 cells × 5 seeds = 750 rows
+# (Δs_factor × n_onsets × u_target × homochiral × kappa_per_onset).
+# Reproduces the no-accumulation result (accompanying paper, Sec. 4.3;
+# fig_07_N8_homochiral_vs_alternating).
+#
+# Non-accumulation holds when Δs_min ≳ s95. The homochiral (same-handed)
+# spiral is the natural accumulation case; the alternating case is the
+# control (accompanying paper, Sec. 3.5).
+#
+# The MPPI anchor inherits from sim_python/configs/nominal_anchor.yaml
+# (λ-guard asserts λ=0.3 at controller instantiation).
+
+# --- Stage metadata ----------------------------------------------------------
+stage: 03
+run_tag: c2_non_accumulation
+scenario: c2_non_accumulation_probe
+engine: py
+git_commit: ""                  # filled at runtime by the dispatcher
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- Locked MPPI anchor (mppi-only scenario) -------------------------------
+# All values inherit from sim_python/configs/nominal_anchor.yaml verbatim
+# (λ-guard asserts λ=0.3 at controller_zoo.make_mppi_controller).
+lambda: 0.3                       # locked anchor (λ-guard)
+Sigma_scale: 0.5                  # → Σ_diag = [0.05, 0.05] × 0.5 = [0.025, 0.025]
+K: 50                             # locked anchor
+H: 20                             # locked anchor
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]   # [u_cmd m²/s², r_cmd rad²/s²]
+  rollout_dt: 0.05                # s; preview = H · rollout_dt ≈ T_r
+  cost_w:
+    e_perp: 10.0                  # cross-track penalty (10:1:0.1 ratio)
+    e_psi: 1.0                    # heading-error penalty
+    u_drift: 0.1                  # surge-deviation penalty
+    w_r: 0.5                      # control-effort term (locked anchor)
+
+# --- Sampling axes (Cartesian grid + M seeds per cell) ----------------------
+sampling:
+  type: cartesian_grid
+  axes:
+    # Δs_factor scan: 5 points across the non-accumulation sigmoid.
+    # <1 = unsafe (transients overlap); ≥1 = safe (non-accumulation holds).
+    # Sigmoid 50%-cross expected at Δs_factor ∈ [0.7, 1.3].
+    Delta_s_factor:
+      values: [0.3, 0.5, 1.0, 1.5, 2.0]
+    # n_onsets scan: 5 points log-ish for Spearman ρ(n, sup_e_⊥) trend.
+    n_onsets:
+      values: [1, 3, 5, 10, 20]
+    # u_target scan: 3 points slightly inboard of the C2 bandwidth set
+    # (the non-accumulation measurement should not contaminate with the
+    # C1 wall).
+    u_target:
+      values: [1.0, 1.5, 2.0]
+    # Homochiral (same-handed) vs alternating spiral.
+    # Homochiral=True is the natural accumulation case; False is the control.
+    homochiral:
+      values: [true, false]
+    # κ per onset — fixed: well above the MPPI noise floor, well below the
+    # C1 wall κ_max ≈ 0.14 1/m at u=1.5 (0.05 is ~35% of κ_max,
+    # half-margin headroom).
+    kappa_per_onset:
+      values: [0.05]
+  n_seeds_per_grid: 5             # M=5 per cell (sufficient for the
+                                  # Spearman ρ signal at the sup_e_⊥
+                                  # ratio test).
+  seed_master: 42                 # per-row seed = seed_master·10000 + row_idx
+
+# --- Simulation timing -------------------------------------------------------
+# t_end=90s accommodates the longest path (n_onsets=20 × Δs_factor=2.0 ·
+# s95(u=1.0) ≈ 20 · 2 · 0.5 m ≈ 20 m + 5 m lead-in = 25 m; at u=1.0 m/s
+# that's 25 s travel — well under 90s with sampling-noise margin).
+sim:
+  u_target: 1.5                   # per-row u_target overrides this default
+  t_end: 90.0                     # s; hard cap
+  dt: 0.01                        # s; outer integration step
+  terminate_at_arc_complete: true # terminate once the arc is complete
+  V_bar_c: 0.0                    # no current — non-accumulation is a
+                                  # plant-level test, not a C1 test
+  lead_in_length: 5.0             # m (matches c1_probe)
+
+# --- Parallel dispatcher ----------------------------------------------------
+parallel:
+  n_jobs: 14                      # joblib loky workers
+  timeout_s: 21600                # 6 h hard cap

@@ -1,0 +1,76 @@
+# sim_holoocean/configs/stage_HC_grid.yaml
+#
+# Sim-to-real C1-boundary (κ_h, u) grid on the full-order Fossen torpedo.
+# Grid: kappa_h_max(6) × u_target(2) × seed(5) -> 60 trajectories. Runs the
+# same (κ_h, u) C1-boundary grid as the reduced-order (Python) simulation, but
+# with HoloOcean's Fossen full-order torpedo as the truth plant, to test
+# sim-to-real consistency and reach a regime with non-zero failure rate
+# ρ_fail. Joinable to the reduced-order MPPI-controller rows on
+# (kappa_h_max, u_target). Reproduces the sim-to-real validation (accompanying
+# paper, Sec. 5, fig_HO_sim_to_real).
+#
+# References:
+# - C1 curvature wall κ_max(u)=1/R_min (accompanying paper, Sec. 3.4/4.3).
+# - The reduced-order fail-rate rises 0.21→0.70 with κ (sup_e_perp 3.4→8.9 m);
+#   join axes kappa_h_max, u_target.
+# - Large-deviation framing follows Touchette (large-deviation theory).
+
+# --- Stage metadata ---------------------------------------------------------
+stage: HC
+run_tag: sim_to_real_grid
+scenario: sim_to_real_grid          # → _SCENARIO_REGISTRY in sim_holoocean.mc.dispatcher
+engine: ho                          # truth plant = HoloOcean Fossen torpedo
+git_commit: ""                      # filled at runtime by the dispatcher (rev-parse HEAD)
+
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- HoloOcean env (truth plant) --------------------------------------------
+world: OpenWater
+package_name: Ocean
+ticks_per_sec: 100                  # Fossen integration rate
+spawn_depth: 10.0                   # m, NWU spawn z = -10 (horizontal arc, flat depth)
+
+# --- Sim horizon (per-run) --------------------------------------------------
+# NOTE: `t_end` is OMITTED here on purpose. With no explicit t_end the scenario
+# (simulate_for_dispatcher) auto-sizes a per-cell cap = 2 × (lead-in + 2π/κ) / u
+# so every cell is allowed exactly ~one revolution at its own (κ, u) plus a 2×
+# margin. The arc-complete early-stop terminates a TRACKING cell as soon as the
+# lap is done (well before the cap), and the lost/stall early-stops terminate a
+# FAILING cell immediately — so the t_end cap only bounds a pathological cell.
+# (If you prefer a fixed global cap, add e.g. `t_end: 120.0`.)
+dt_ctrl: 0.05                       # s — MPPI control period (= rollout_dt; n_sub=5)
+lead_in_len: 5.0                    # m — straight lead-in (c1_probe value)
+
+# --- Grid (6 κ × 2 u × 5 seeds = 60 trajectories) ---------------------------
+# The dispatcher expands the Cartesian product of all grid axes with `seed`
+# innermost (fastest-varying → PCG64(seed) is the inner loop). κ values bracket
+# the C1 wall (κ_max(1.5)≈0.140); u skips 2.2 (near the C1 wall even in the
+# reduced-order model).
+grid:
+  kappa_h_max: [0.06, 0.10, 0.14, 0.18, 0.22, 0.27]
+  u_target: [0.8, 1.5]
+  seed: [42, 43, 44, 45, 46]
+
+# To reduce the grid, edit the axes above and re-run; the analysis joins
+# whatever cells are present.
+
+# --- MPPI anchor ------------------------------------------------------------
+# u_target on each row overrides the anchor default (the surge setpoint = grid u).
+anchor:
+  lambda: 0.3
+  Sigma_diag: [0.025, 0.025]
+  K: 50
+  H: 20
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+# --- Control mapping interface gains (mirror module defaults) ----------------
+control_map:
+  k_rpm: 600.0
+  rpm_max: 1525.0
+  k_p_yaw: 2.0
+  fin_max_deg: 15.0

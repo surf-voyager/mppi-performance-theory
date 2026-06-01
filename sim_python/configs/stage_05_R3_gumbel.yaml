@@ -1,0 +1,51 @@
+stage: 05
+run_tag: R3_gumbel_sigmoid_small_ball
+scenario: gumbel_crossing
+engine: py
+git_commit: ""
+phi_auv_source: published torpedo-AUV baseline study
+
+sampling:
+  type: cartesian_grid
+  axes:
+    # 14 Δ_3_target points: narrowed to the sigmoid transition core.
+    # Range [-0.3, 3.0] avoids the upper-tail saturation region (where the
+    # fit quality degrades to R²=0.42-0.64).
+    # Densified 0.2-0.7 around the analytic 50%-cross 0.367.
+    Delta_3_target:
+      values: [-0.3, -0.1, 0.1, 0.2, 0.3, 0.367, 0.45, 0.55, 0.7, 0.9, 1.2, 1.6, 2.2, 3.0]
+    K:
+      values: [200, 500, 1000]
+    u_target:
+      values: [1.5]
+  n_seeds_per_grid: 5
+  seed_master: 42
+
+# --- small ball -----------------------------------------------------------
+ball_radius_sq: 0.25
+
+# --- Locked anchor; Σ_scale=0.05 keeps κ-inversion below C1 wall ----------
+lambda: 0.3
+Sigma_scale: 0.05
+K: 500
+H: 20
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+sim:
+  u_target: 1.5
+  t_end: 5.0
+  dt: 0.01
+  n_warm_up_steps: 50
+  lead_in_length: 10.0
+  terminate_at_arc_complete: false
+
+parallel:
+  n_jobs: 14
+  timeout_s: 1800

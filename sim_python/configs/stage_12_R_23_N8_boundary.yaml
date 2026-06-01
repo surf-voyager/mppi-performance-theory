@@ -1,0 +1,48 @@
+stage: 12
+run_tag: R_23_N8_C2_boundary
+scenario: N8_spiral_probe
+engine: py
+git_commit: ""
+phi_auv_source: published torpedo-AUV baseline study
+
+sampling:
+  type: cartesian_grid
+  axes:
+    spiral_type:
+      values: ["homochiral"]
+    n_turns:
+      values: [20]
+    kappa_per_turn:
+      values: [0.10]
+    Delta_s_factor:
+      values: [0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 1.5]
+    u_target:
+      values: [1.5]
+  n_seeds_per_grid: 30
+  seed_master: 42
+
+ball_radius_sq: 1.0
+lambda: 0.3
+Sigma_scale: 1.0
+K: 50
+H: 20
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+sim:
+  u_target: 1.5
+  dt: 0.01
+  n_warm_up_steps: 50
+  lead_in_length: 5.0
+  V_bar_c: 0.0
+  terminate_at_arc_complete: true
+
+parallel:
+  n_jobs: 14
+  timeout_s: 14400

@@ -1,0 +1,75 @@
+# sim_python/configs/stage_00_smoke.yaml
+#
+# Smoke test configuration: single-seed run that exercises the full
+# plant + MPPI + Frenet pipeline on a benign straight path.
+#
+# Notes on values:
+# - hull.u_max = 2.5 m/s ≈ AUV v_max (2.512 m/s); rounded down for
+#   conservative saturation. u_target = 1.5 m/s matches the AUV R_min anchor
+#   (R_min(1.5) ≈ 7.20 m at RPM ≈ 900).
+# - mppi.Sigma_diag is [rudder rad^2, rpm-normalized^2] control sampling.
+# - sim.initial_state = [x, y, psi, u, r] horizontal-plane state layout.
+# - path.type = straight (planar y=0, x in [0, 30]).
+# - seed = 42: explicit PCG64 seed (no global np.random).
+# - git_commit is filled at runtime by the driver (reproducibility);
+#   empty string here means "fill on dispatch".
+
+# --- stage / metadata --------------------------------------------------------
+stage: 0
+run_tag: smoke
+scenario: stage_00_smoke
+engine: py
+git_commit: ""        # filled at runtime by the driver (sha1 of HEAD)
+
+# --- Hull / AUV --------------------------------------------------------------
+hull:
+  u_max: 2.5            # m/s, saturation upper bound (AUV v_max ~2.512)
+  u_target: 1.5         # m/s, nominal cruise speed (R_min anchor reference)
+
+# --- MPPI controller (nominal; the anchor sweep locks the final anchor) -----
+# Tuning notes:
+#   * rollout_dt decouples MPPI preview dt from sim.dt; with H=20 we get
+#     H*rollout_dt = 1.0 s >= T_r ~= 1.2 s so MPPI can see the rudder cost
+#     gradient against the Nomoto time constant.
+#   * K reduced 100 -> 30: K*H*4 ~= 2400 RK4 evals/step ~= 48 ms (within
+#     50 ms budget; sampling-coverage 2*log K >= 6.8 remains adequate on a
+#     kappa=0 straight path).
+#   * cost_w x10 -> match the regression-test PASS anchor 100:10:1.
+mppi:
+  lambda: 1.0           # free-energy temperature lambda > 0
+  Sigma_diag: [0.05, 0.05]  # diag covariance for control [u_cmd m^2/s^2,
+                            # r_cmd rad^2/s^2]; sqrt(0.05) ~= 0.22 keeps
+                            # rudder draw within mechanical cap 0.524 rad
+                            # and surge perturbation small enough to avoid
+                            # decelerating below u_target each step.
+                            # (Diagnosis-default [0.1, 0.5] saturates rudder
+                            # >50% of draws and over-perturbs surge.)
+  K: 20                 # number of rollouts per control step (K=30 left p90~54ms
+                        # over the 50ms budget; K=20 gives p90<45ms with no
+                        # tracking regression — 2*log K = 5.99 still adequate
+                        # on a kappa=0 path)
+  H: 20                 # prediction horizon (timesteps)
+  rollout_dt: 0.05      # s, MPPI internal rollout dt; H*rollout_dt = 1.0 s >= T_r
+  cost_w:
+    e_perp: 10.0        # cross-track penalty weight (Frenet)
+    e_psi: 1.0          # heading-error penalty weight
+    u_drift: 0.1        # control-deviation penalty weight
+
+# --- Simulation --------------------------------------------------------------
+sim:
+  t_end: 30.0           # s, total horizon (3000 steps @ dt=0.01)
+  dt: 0.01              # s, integration timestep
+  initial_state: [0.0, 0.0, 0.0, 1.5, 0.0]   # [x, y, psi, u, r]
+
+# --- Path (straight, 30 m along +x) -----------------------------------------
+path:
+  type: straight
+  length: 30.0          # m, total arc-length L
+
+# --- Reproducibility ---------------------------------------------------------
+seed: 42                # PCG64 seed (np.random.Generator)
+
+# --- Run parameters ----------------------------------------------------------
+parallel:
+  n_jobs: 1             # single-seed smoke test (no MC sweep)
+  timeout_s: 300        # 5 min hard cap

@@ -1,0 +1,52 @@
+stage: 05
+run_tag: R3_C3_coverage_small_ball
+scenario: c3_coverage
+engine: py
+git_commit: ""
+phi_auv_source: published torpedo-AUV baseline study
+
+sampling:
+  type: cartesian_grid
+  axes:
+    # κ_jump 9 pts; with Σ_scale ∈ {0.5,1.0,2.0} spans D² ∈ ~[0.005, 7.2]
+    # at u=1.5 (same calibration as the C3 coverage sweep). κ ≥ 0.15
+    # violates the C1 wall at u=1.5 (κ_max(1.5)≈0.140); rows flagged.
+    kappa_jump:
+      values: [0.015, 0.05, 0.08, 0.10, 0.12, 0.15, 0.20, 0.25, 0.30]
+    Sigma_scale:
+      values: [0.5, 1.0, 2.0]
+    K:
+      values: [200, 500, 1000]       # finite-K convergence axis
+    u_target:
+      values: [1.5]                   # match the C3 coverage anchor
+  n_seeds_per_grid: 5
+  seed_master: 42
+
+# --- ball radius 0.5 (ball_radius_sq = 0.25) ------------------------------
+ball_radius_sq: 0.25
+
+# --- Locked MPPI anchor (λ-guard) -----------------------------------------
+lambda: 0.3
+Sigma_scale: 0.5      # base; overridden per row
+K: 500                # base; overridden per row
+H: 20
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+sim:
+  u_target: 1.5
+  t_end: 5.0
+  dt: 0.01
+  n_warm_up_steps: 50
+  lead_in_length: 10.0
+  terminate_at_arc_complete: false
+
+parallel:
+  n_jobs: 14
+  timeout_s: 1800

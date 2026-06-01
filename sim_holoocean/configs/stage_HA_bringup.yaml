@@ -1,0 +1,82 @@
+# sim_holoocean/configs/stage_HA_bringup.yaml
+#
+# Full-order HoloOcean (Fossen) environment bring-up. Grid: 1 benign path ×
+# 1 seed × ticks_per_sec=100 -> 1 trajectory. The reduced-order MPPI anchor
+# drives HoloOcean's Fossen full-order torpedo (truth plant) along a benign
+# low-κ S-curve, giving a first sim-to-real sup|e_⊥| datapoint plus MPPI
+# per-step latency. Supports the sim-to-real validation (accompanying paper,
+# Sec. 5, fig_HO_sim_to_real).
+#
+# References:
+# - Free-energy MPPI cost; w_r control-effort term (accompanying paper, Sec. 2.2).
+# - The HoloOcean 2.3 API (Fossen full-order torpedo truth plant).
+
+# --- Stage metadata ---------------------------------------------------------
+stage: HA
+run_tag: mppi_ho_bringup
+scenario: mppi_ho_bringup          # → _SCENARIO_REGISTRY in sim_holoocean.mc.dispatcher
+engine: ho                         # truth plant = HoloOcean Fossen torpedo
+git_commit: ""                     # filled at runtime by the dispatcher (rev-parse HEAD)
+
+# Source of Φ_AUV measured envelope (R_min, T_r, s95, theta_ss, kappa_max) used by
+# the MPPI internal reduced-order model.
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- HoloOcean env (truth plant) --------------------------------------------
+# Uses the installed Ocean-package OpenWater world (no download required).
+world: OpenWater
+package_name: Ocean
+ticks_per_sec: 100                 # Fossen integration rate
+spawn_depth: 10.0                  # m, NWU spawn z = -10 (benign path is horizontal)
+
+# --- Sim horizon ------------------------------------------------------------
+t_end: 30.0                        # s — traverse the 30 m benign path at 1.5 m/s + margin
+dt_ctrl: 0.05                      # s — MPPI control period (= rollout_dt; n_sub=5 ticks)
+u_target: 1.5                      # m/s — surge setpoint (cruise ↔ rpm≈900 via k_rpm=600)
+
+# --- Grid (single row: 1 path × 1 seed) -------------------------------------
+grid:
+  path_id: [benign_S]              # 20 m straight lead-in + 10 m low-κ S-curve
+  seed: [42]                       # deterministic PCG64(seed)
+
+# --- MPPI anchor ------------------------------------------------------------
+# The dispatcher inlines this block into each flat row_cfg passed to
+# simulate_for_dispatcher.
+anchor:
+  lambda: 0.3                      # free-energy temperature (λ=1.0 → 3.4× worse tracking)
+  Sigma_diag: [0.025, 0.025]       # [u_cmd m²/s², r_cmd rad²/s²] (= base [0.05,0.05]×0.5)
+  K: 50                            # rollouts/step (Pareto corner; K=200 only 17% better)
+  H: 20                            # horizon (preview = H·rollout_dt = 1.0 s ≈ T_r)
+  rollout_dt: 0.05                 # s — MPPI internal rollout step
+  cost_w:                          # Frenet quadratic + control-effort (w_r)
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5                       # w_r ≤ 0.05 fails benign; 0.5 robust across sweep
+
+# --- Control mapping interface gains ----------------------------------------
+# These mirror the module defaults in scenarios/mppi_ho_bringup.py
+# (map_cmd_to_torpedo). They are interface gains, not anchor knobs.
+control_map:
+  k_rpm: 600.0                     # rpm per (m/s); u_target=1.5 → 900 rpm (cruise)
+  rpm_max: 1525.0                  # torpedo max rpm
+  k_p_yaw: 2.0                     # rad-fin per (rad/s) yaw-rate
+  fin_max_deg: 15.0                # fin cap (deg)
+
+# --- Output schema (TRAJ_COLUMNS + engine; dispatcher appends engine) --------
+out_schema:
+  - t
+  - x
+  - y
+  - psi
+  - u
+  - r
+  - u_cmd
+  - r_cmd
+  - e_perp
+  - e_psi
+  - s
+  - mppi_cost_mean
+  - mppi_cost_std
+  - mppi_latency_ms
+  - engine

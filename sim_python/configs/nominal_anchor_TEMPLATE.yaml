@@ -1,0 +1,37 @@
+# sim_python/configs/nominal_anchor_TEMPLATE.yaml
+#
+# Template for the nominal MPPI anchor (filled after the anchor sweep).
+#
+# Once filled and locked, downstream sweeps read `nominal_anchor.yaml` and
+# treat these values as read-only (fixed tuning, no per-scenario re-tune).
+#
+# Acceptance target: median sup|e_⊥| < 0.3 m, p90 latency < 50 ms on
+# benign tracking. The MPPI controller is the free-energy estimator with a
+# Frenet quadratic cost (accompanying paper, Sec. 2.2).
+
+# --- Locked MPPI knobs (free-energy estimator) -----------------------------
+lambda: TBD                       # Free-energy temperature λ > 0
+Sigma_diag: [TBD, TBD]            # Σ_diag = Sigma_diag_base * Sigma_scale
+                                  # ([u_cmd m²/s², r_cmd rad²/s²])
+K: TBD                            # Rollouts per control step
+H: TBD                            # Prediction horizon (timesteps)
+rollout_dt: 0.05                  # s (kept fixed; do not retune)
+
+# --- Cost weights (Frenet quadratic + control-effort term) -----------------
+cost_w:
+  e_perp: TBD                     # Cross-track penalty weight
+  e_psi: TBD                      # Heading-error penalty weight
+  u_drift: TBD                    # Surge-deviation penalty weight
+  w_r: TBD                        # r_cmd² control-effort weight
+
+# --- Anchor acceptance evidence (filled from sweep result) -----------------
+benign_median_sup_e_perp: TBD     # m; median across M seeds at this cell
+latency_ms_p50: TBD               # ms; median single-step MPPI latency
+latency_ms_p90: TBD               # ms; must be < 50 (acceptance target)
+latency_ms_mean: TBD              # ms
+
+# --- Provenance / reproducibility ------------------------------------------
+git_commit: TBD                   # sha1 of HEAD when the anchor was finalised
+stage_01_grid_hash: TBD           # 10-hex sha256 of the stage_01_anchor.yaml
+                                  # axes dict (matches scenarios' anchor_hash
+                                  # column in mc.parquet)

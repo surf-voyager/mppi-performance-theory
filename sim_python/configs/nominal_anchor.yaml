@@ -1,0 +1,66 @@
+# sim_python/configs/nominal_anchor.yaml
+#
+# Nominal MPPI anchor: the fixed controller tuning used by all downstream
+# coverage/bandwidth sweeps.
+# Source sweep: sim_python/results/stage_01_anchor/mc.parquet
+#
+# Selection rule:
+#   primary  : median sup|e_⊥| minimized
+#   secondary: p90 latency reasonable (single-process target < 50 ms)
+#   tertiary : seed-robust (std small)
+#
+# Downstream sweeps read this file as read-only (fixed tuning, no
+# per-scenario re-tune).
+
+# --- Locked MPPI knobs (free-energy estimator) -----------------------------
+lambda: 0.3                       # selected; λ=1.0 → 3.4× worse; λ=3.0 → 95× worse
+Sigma_diag: [0.025, 0.025]        # = Sigma_diag_base [0.05, 0.05] × Sigma_scale 0.5
+                                  # [u_cmd m²/s², r_cmd rad²/s²]
+K: 50                             # 50 sufficient at λ=0.3; K=200 only 17% better
+                                  # but 4× cost — fails Pareto
+H: 20                             # H=20 dominant; H=10 catastrophic (sup|e_⊥| 0.25 m)
+rollout_dt: 0.05                  # s (preview = H * rollout_dt = 1.0 s ≈ T_r)
+
+# --- Cost weights (Frenet quadratic + control-effort term) ----------------
+cost_w:
+  e_perp: 10.0
+  e_psi: 1.0
+  u_drift: 0.1
+  w_r: 0.5                        # w_r ≤ 0.05 fails benign (sup|e_⊥| > 0.2 m);
+                                  # w_r ≥ 0.15 stabilises; 0.5 robust across the
+                                  # full sweep (no anchor cell exhibited rudder
+                                  # over-damp)
+
+# --- Anchor acceptance evidence (filled from sweep result) ----------------
+benign_median_sup_e_perp: 0.014   # m; 7× margin vs ε=0.1 tolerance; 21× vs ε=0.3
+benign_mean_sup_e_perp:   0.0152  # m
+benign_std:               0.004   # m; tightest seed-spread in top 5 cells
+benign_p90_sup_e_perp:    0.0194  # m
+
+latency_ms_p50: 66.5              # ms; sweep environment (OMP=1 thread cap)
+latency_ms_p90: 114.5             # ms; single-process target < 50 ms
+latency_ms_mean: 74.3             # ms
+runtime_s_per_episode: 449        # s; sweep env. (60 s episode wall time)
+
+# --- Provenance -----------------------------------------------------------
+git_commit: ""                     # filled at runtime by the dispatcher
+calibration_grid: sim_python/configs/stage_01_anchor.yaml
+
+# --- Selection rule + λ-sensitivity note ----------------------------------
+selection_rule: |
+  Pareto-optimal tuning from the calibration sweep. The (K, H) quality
+  corner is K=50/H=20 (K=200/H=20 is only 17% better at 4x the cost); the
+  (lambda, Sigma) cost corner is lambda=0.3, Sigma_scale=0.5. lambda has a
+  strong monotone effect on benign sup|e_perp| (0.014 m median at lambda=0.3;
+  3.4x worse at lambda=1.0; ~95x worse at lambda=3.0), so it is genuinely
+  critical to the MPPI free-energy formulation, whereas (Sigma, K, H) sit on
+  a flat plateau within 1.2x of the minimum.
+
+# --- Calibration-sweep caveat ---------------------------------------------
+sweep_completion:
+  rows_completed: 260
+  rows_planned: 360
+  note: |
+    The lambda=3.0 cells beyond (Sigma=0.5, K=50, H=10/20) were not run; the
+    existing lambda=3.0 data already shows catastrophic failure (sup 4.81 m at
+    K=50/H=10, 1.30 m at K=50/H=20), so the anchor selection is unaffected.

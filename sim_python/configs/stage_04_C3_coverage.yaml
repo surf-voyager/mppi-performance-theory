@@ -1,0 +1,105 @@
+# sim_python/configs/stage_04_C3_coverage.yaml
+#
+# C3 sampling-coverage sweep (450-row grid).
+#
+# Total grid: 10 · 3 · 3 · 1 · 5 = 450 rows
+#   κ_jump × Σ_scale × K × u_target × seeds.
+# Reproduces the C3 coverage law log p_cover ≈ -½D² (accompanying paper,
+# Sec. 4.2; fig_04_log_p_cover_vs_D2).
+#
+# Sweep axis κ_jump calibrated so D² := ½ · (κ·u)² / σ²_r spans
+# [~0.1, ~10] at Σ_scale=1.0 (σ²_r = 0.05) and u=1.5:
+#
+#   D² = ½ · (κ·1.5)² / 0.05 = 22.5 · κ²
+#
+# κ values (1/m)   →  D² @ Σ_scale=1.0, u=1.5
+#   0.015          →  0.0051
+#   0.05           →  0.0563
+#   0.08           →  0.144
+#   0.10           →  0.225
+#   0.12           →  0.324
+#   0.15           →  0.506
+#   0.20           →  0.900
+#   0.25           →  1.406
+#   0.30           →  2.025
+#   0.40           →  3.600
+#
+# At Σ_scale=0.5 (σ²_r=0.025): D² doubles → [0.010, 0.113, ..., 7.20].
+# At Σ_scale=2.0 (σ²_r=0.10): D² halves → [0.003, 0.028, ..., 1.80].
+# Across all three Σ_scale curves, D² covers [~0.003, ~7.2] — well inside
+# the working range [0.1, 10].
+#
+# C1 wall: κ_max(u=1.5) ≈ 0.140 from Φ_AUV. Above-wall cells
+# (κ_jump ∈ {0.15, 0.20, 0.25, 0.30, 0.40}) fire the `c1_wall_violated`
+# sentinel in c3_coverage.simulate_c3_coverage and are filtered out before
+# the slope fit.
+#
+# The coverage law is the double-sided bound
+#   C_low·r^d·exp(-D²/2) ≤ p_cover ≤ C_upp·r^d·exp(-D²/2)
+#   ⇒ log p_cover ≈ -½D² + O(log D)
+# (accompanying paper, Sec. 3.3). The MPPI anchor inherits from
+# sim_python/configs/nominal_anchor.yaml (λ=0.3, K=50, H=20; λ-guard at
+# controller instantiation).
+
+# --- Stage metadata ----------------------------------------------------------
+stage: 04
+run_tag: c3_coverage
+scenario: c3_coverage
+engine: py
+git_commit: ""                  # filled at runtime by the dispatcher
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- Sampling axes (Cartesian grid + M seeds per cell) ----------------------
+sampling:
+  type: cartesian_grid
+  axes:
+    # κ_jump: 10 points; spans D² ∈ [~0.005, ~7.2] across Σ_scale = {0.5, 1.0, 2.0}.
+    # κ ≥ 0.15 violates C1 wall at u=1.5 (κ_max ≈ 0.140); rows flagged.
+    kappa_jump:
+      values: [0.015, 0.05, 0.08, 0.10, 0.12, 0.15, 0.20, 0.25, 0.30, 0.40]
+    # Σ_scale: 3 points — anchor 0.5 (primary curve for the slope fit),
+    # nominal 1.0, over-explore 2.0 (sensitivity).
+    Sigma_scale:
+      values: [0.5, 1.0, 2.0]
+    # K: 3 points — finite-K convergence sub-axis.
+    K:
+      values: [100, 200, 500]
+    # u_target: headline u (u-axis deferred).
+    u_target:
+      values: [1.5]
+  n_seeds_per_grid: 5            # M = 5 (single-step K-sample stability)
+  seed_master: 42                # per-row seed = seed_master*10000 + row_idx
+
+# --- Locked MPPI anchor (per-row Sigma_scale + K override) -----------------
+# Top-level (lambda, H) read by controller_zoo.make_mppi_controller; the
+# per-row K and Sigma_scale come from the grid axes above. The mppi_base
+# nested block carries Σ_diag_base × Sigma_scale → Σ_diag, rollout_dt,
+# cost_w. The λ-guard asserts λ=0.3 at instantiation.
+lambda: 0.3                       # locked anchor (λ-guard)
+Sigma_scale: 0.5                  # base; per-row override via sampling axis
+K: 200                            # base; per-row override via sampling axis
+H: 20                             # locked anchor
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]   # [u_cmd m²/s², r_cmd rad²/s²]
+  rollout_dt: 0.05                # s; preview = H·rollout_dt = 1.0 s ≈ T_r
+  cost_w:
+    e_perp: 10.0                  # cross-track penalty (10:1:0.1 ratio)
+    e_psi: 1.0                    # heading-error penalty
+    u_drift: 0.1                  # surge-deviation penalty
+    w_r: 0.5                      # control-effort term (locked anchor)
+
+# --- Simulation timing ------------------------------------------------------
+sim:
+  u_target: 1.5                   # placeholder; per-row u_target overrides
+  t_end: 5.0                      # s; short — only warm-up + single κ-step tick
+  dt: 0.01                        # s; outer integration step
+  n_warm_up_steps: 50             # plant integration steps before measurement
+  lead_in_length: 10.0            # m; longer than stages 02/03 (5.0 m) so
+                                  # the κ-step lies well inside the arc,
+                                  # not at the lead-in→arc boundary
+  terminate_at_arc_complete: false  # not relevant for single-tick probe
+
+# --- Parallel dispatcher ----------------------------------------------------
+parallel:
+  n_jobs: 14                      # joblib loky workers
+  timeout_s: 7200                 # 2 h hard cap (≈ 1.3–2 h wall)

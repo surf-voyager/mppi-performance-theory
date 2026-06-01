@@ -1,0 +1,81 @@
+# sim_python/configs/stage_03_C2_bandwidth.yaml
+#
+# C2 bandwidth sweep config (300-row grid).
+#
+# Total grid: 10 · 3 · 2 · 5 = 300 rows (κ̇_max × u_target × V̄_c × seeds).
+# Reproduces the C2 bandwidth condition (accompanying paper, Sec. 4.1).
+#
+# Sweep axis κ_dot_max calibrated so bandwidth_factor ω·T_r spans
+# `[~0.10, ~1.0]` at u=1.5, κ_0 = 0.5·κ_max(1.5) ≈ 0.070:
+#
+#   bandwidth_factor = u·κ_dot/κ_0·T_r
+#                    = 1.5·κ_dot / 0.070 · 0.094  ≈ 2.01·κ_dot   (u=1.5)
+#
+# So κ_dot ∈ [0.05, 0.50] gives bw ∈ ~[0.10, 1.0] at u=1.5. Endpoints widened
+# slightly to capture the deep-PASS (bw ≪ 0.3) and deep-non-necessary
+# (bw → 1) tails. The c2 ≈ 0.3 sufficiency threshold is the C2 ISS
+# sufficiency result (accompanying paper, Sec. 3.2).
+#
+# The MPPI anchor inherits from sim_python/configs/nominal_anchor.yaml
+# (λ=0.3, Σ_scale=0.5, K=50, H=20; λ-guard at controller instantiation).
+
+# --- Stage metadata ----------------------------------------------------------
+stage: 03
+run_tag: c2_bandwidth
+scenario: c2_bandwidth_probe
+engine: py
+git_commit: ""                  # filled at runtime by the dispatcher
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- Sampling axes (Cartesian grid + M seeds per cell) ----------------------
+sampling:
+  type: cartesian_grid
+  axes:
+    # κ_dot_max: 10 points spanning bandwidth_factor ω·T_r ≈ [0.05, 1.0] at u=1.5.
+    # At u=1.5: κ_0=0.070, T_r=0.094s → bw ≈ 2.01·κ_dot. So:
+    #   κ_dot=0.025 → bw≈0.05;  κ_dot=0.50 → bw≈1.0.
+    # Log-ish spread to densify the c2≈0.3 sigmoid neighbourhood.
+    kappa_dot_max:
+      values: [0.025, 0.05, 0.08, 0.12, 0.16, 0.20, 0.26, 0.34, 0.42, 0.50]
+    # Surge cruise targets: low / nominal / high (matches the C1 horizontal
+    # u-axis so the c2 ≈ 0.3 envelope can be checked u-independent).
+    u_target:
+      values: [0.8, 1.5, 2.2]
+    # Mean horizontal current magnitude — 2 levels for the additive contrast
+    # (no-current vs moderate).
+    V_bar_c:
+      values: [0.0, 0.15]
+  n_seeds_per_grid: 5            # M = 5 (MPPI is essentially deterministic
+                                 # up to sampling noise, so the seed spread
+                                 # mostly probes the MPPI-sampler RNG).
+  seed_master: 42                # per-row seed = seed_master*10000 + row_idx
+
+# --- Locked MPPI anchor (consumed by every row) ----------------------------
+# Top-level (lambda, Sigma_scale, K, H) read by controller_zoo.make_mppi_controller;
+# the mppi_base nested block carries Σ_diag_base × Sigma_scale → Σ_diag,
+# rollout_dt, cost_w. The λ-guard asserts λ=0.3 at instantiation.
+lambda: 0.3                       # locked anchor (λ-guard)
+Sigma_scale: 0.5                  # → Σ_diag = [0.05, 0.05] × 0.5 = [0.025, 0.025]
+K: 50                             # locked anchor
+H: 20                             # locked anchor
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]   # [u_cmd m²/s², r_cmd rad²/s²]
+  rollout_dt: 0.05                # s; preview = H·rollout_dt = 1.0 s ≈ T_r
+  cost_w:
+    e_perp: 10.0                  # cross-track penalty (10:1:0.1 ratio)
+    e_psi: 1.0                    # heading-error penalty
+    u_drift: 0.1                  # surge-deviation penalty
+    w_r: 0.5                      # control-effort term (locked anchor)
+
+# --- Simulation timing -------------------------------------------------------
+sim:
+  u_target: 1.5                   # placeholder; per-row u_target overrides
+  t_end: 60.0                     # s; hard cap on spiral non-termination
+  dt: 0.01                        # s; outer integration step
+  terminate_at_arc_complete: true # terminate once the arc is complete
+  lead_in_length: 5.0             # m; matches c1_probe lead-in
+
+# --- Parallel dispatcher ----------------------------------------------------
+parallel:
+  n_jobs: 14                      # joblib loky workers
+  timeout_s: 14400                # 4 h hard cap (≈ 2.5–3.5 h wall)

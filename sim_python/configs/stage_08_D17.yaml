@@ -1,0 +1,58 @@
+stage: 08
+run_tag: D17_iteration
+scenario: d17_iteration
+engine: py
+git_commit: ""
+phi_auv_source: published torpedo-AUV baseline study
+
+sampling:
+  type: cartesian_grid
+  axes:
+    eps_0_factor:
+      values: [0.5, 1.0, 2.0]
+    margin:
+      values: [0.5, 1.0, 2.0]
+    u_target:
+      values: [1.5]
+  n_seeds_per_grid: 10
+  seed_master: 42
+
+# Iteration loop control (internal to scenario).
+# The corridor map is contractive: a representative iterate trace
+# [1.0 → 0.065 → 0.0071 → 0.0068] converges within a few iterations
+# (contraction ratio r ≈ 0.07, fixed point ε* ≈ 0.007 m), so max_iterations=5
+# with contraction_rtol=5e-2 is sufficient to resolve the fixed point.
+max_iterations: 5
+contraction_rtol: 5.0e-2
+n_seeds_per_iter: 10
+
+# Theory anchor
+ball_radius_sq: 1.0
+o_kappa_anchor: 0.524
+eps_track_floor: 0.05
+
+# Locked MPPI anchor
+lambda: 0.3
+Sigma_scale: 1.0
+K: 50
+H: 20
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+sim:
+  u_target: 1.5
+  dt: 0.01
+  n_warm_up_steps: 50
+  lead_in_length: 5.0
+  V_bar_c: 0.0
+  terminate_at_arc_complete: true
+
+parallel:
+  n_jobs: 14
+  timeout_s: 21600

@@ -1,0 +1,66 @@
+# sim_python/configs/stage_05_R5_C3_coverage.yaml
+#
+# C3 coverage sweep with a larger small-ball radius.
+# Rationale: at ball_radius_sq=0.25 the grid-max single-rollout
+# P_succ = 0.456 < 0.5, so the 50%-cross is never reached and curve_fit
+# returns extrapolations. Bumping ball_radius_sq 0.25 → 0.49
+# (radius 0.5 → 0.7) raises the ceiling to 0.75/0.80/0.84 at K=200/500/1000.
+#
+# Differences vs stage_05_R3_C3_coverage.yaml:
+#   - run_tag: R3_C3_coverage_small_ball → R5_C3_coverage_plan_b_ball_07
+#   - ball_radius_sq: 0.25 → 0.49
+#   - this header
+# Everything else identical (grid axes, anchor, sim, parallel).
+#
+# The coverage law is the Cramér + Laplace small-ball bound
+# (accompanying paper, Sec. 3.3).
+
+stage: 05
+run_tag: R5_C3_coverage_plan_b_ball_07
+scenario: c3_coverage
+engine: py
+git_commit: ""
+phi_auv_source: published torpedo-AUV baseline study
+
+sampling:
+  type: cartesian_grid
+  axes:
+    kappa_jump:
+      values: [0.015, 0.05, 0.08, 0.10, 0.12, 0.15, 0.20, 0.25, 0.30]
+    Sigma_scale:
+      values: [0.5, 1.0, 2.0]
+    K:
+      values: [200, 500, 1000]
+    u_target:
+      values: [1.5]
+  n_seeds_per_grid: 5
+  seed_master: 42
+
+# --- ball radius 0.7 (ball_radius_sq = 0.49) ------------------------------
+ball_radius_sq: 0.49
+
+# --- Locked MPPI anchor (λ-guard) -----------------------------------------
+lambda: 0.3
+Sigma_scale: 0.5
+K: 500
+H: 20
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+sim:
+  u_target: 1.5
+  t_end: 5.0
+  dt: 0.01
+  n_warm_up_steps: 50
+  lead_in_length: 10.0
+  terminate_at_arc_complete: false
+
+parallel:
+  n_jobs: 14
+  timeout_s: 1800

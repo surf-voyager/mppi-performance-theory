@@ -1,0 +1,56 @@
+stage: 05
+run_tag: R4_C3_high_D2
+scenario: c3_coverage
+engine: py
+git_commit: ""
+phi_auv_source: published torpedo-AUV baseline study
+
+sampling:
+  type: cartesian_grid
+  axes:
+    # κ_jump 6 pts; at u=2.2 κ_max(2.2)≈0.147 — narrow safe band.
+    # κ ∈ [0.05, 0.146] all under wall; large surge·κ products give large δu*_r.
+    kappa_jump:
+      values: [0.05, 0.08, 0.10, 0.12, 0.14, 0.146]
+    # Σ_scale 4 pts; small Σ pushes D² up. Σ_s=0.1 is needed for the D²>3 region.
+    # Σ_s=0.1 is OK here: c3_coverage is pure sampling (no MPPI free-energy
+    # invocation), so the controller-tuning plateau range [0.5, 2.0] does
+    # not constrain it.
+    Sigma_scale:
+      values: [0.1, 0.25, 0.5, 1.0]
+    K:
+      values: [200]                    # single K; sufficiency check
+    u_target:
+      values: [2.2]                    # high-surge path
+  n_seeds_per_grid: 5
+  seed_master: 42
+
+# --- Default unit ball (high-D² extension; the ball-radius effect is
+#     orthogonal to the surge extension; the default lets log_p compare
+#     directly with the C3 coverage baseline on the κ_jump axis). ----------
+ball_radius_sq: 1.0
+
+lambda: 0.3
+Sigma_scale: 0.5
+K: 200
+H: 20
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]
+  rollout_dt: 0.05
+  cost_w:
+    e_perp: 10.0
+    e_psi: 1.0
+    u_drift: 0.1
+    w_r: 0.5
+
+sim:
+  u_target: 2.2
+  t_end: 5.0
+  dt: 0.01
+  n_warm_up_steps: 50
+  lead_in_length: 10.0
+  terminate_at_arc_complete: false
+
+parallel:
+  n_jobs: 14
+  timeout_s: 1800

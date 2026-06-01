@@ -1,0 +1,87 @@
+# sim_python/configs/stage_01_anchor.yaml
+#
+# Anchor sweep config: selects the nominal MPPI tuning on benign tracking.
+#
+# Total grid: 3·3·3·3 × 30 seeds = 2430 rows (sweep target).
+#
+# Anchor acceptance: median sup|e_⊥| < 0.3 m on benign tracking, p90
+# latency < 50 ms. The MPPI controller is the free-energy estimator with a
+# w_r control-effort term (accompanying paper, Sec. 2.2).
+# The dispatcher passes an explicit rng; seed = seed_master * 10000 + row_idx.
+
+# --- Stage metadata ----------------------------------------------------------
+stage: 01
+run_tag: anchor_sweep
+scenario: benign_tracking
+engine: py
+git_commit: ""                  # filled at runtime by the dispatcher (sha1 of HEAD)
+
+# Source of Φ_AUV measured envelope (R_min, T_r, s95, theta_ss, kappa_max).
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- Sampling axes (Cartesian grid + M seeds per cell) ----------------------
+sampling:
+  type: cartesian_grid
+  axes:
+    # Free-energy temperature λ > 0 (smaller → sharper softmax).
+    lambda:
+      values: [0.3, 1.0, 3.0]
+    # Multiplier on Sigma_diag_base (below). Σ_diag = base * Sigma_scale.
+    Sigma_scale:
+      values: [0.5, 1.0, 2.0]
+    # Number of rollouts per control step.
+    # K=500 dropped: K=200 with vectorized rollout gives sufficient
+    # sampling-coverage and stays under the 50ms latency budget.
+    # If the selected anchor needs higher K, a refinement sweep can add it.
+    K:
+      values: [50, 200]
+    # Prediction horizon (timesteps; preview = H * rollout_dt).
+    # H=40 dropped: H=20 × rollout_dt=0.05s = 1s preview already 5-10× Nomoto T_r;
+    # H=40 produces marginal tracking gains at 2× compute. Same refinement caveat.
+    H:
+      values: [10, 20]
+  n_seeds_per_grid: 10          # M = 10 per cell (reduced from 30 to keep the
+                                # full 81-cell grid tractable; 10 seeds give
+                                # s.e.≈0.33σ; a refinement sweep around the
+                                # best cell can later expand to 30).
+  seed_master: 42               # per-row seed = seed_master * 10000 + row_idx
+
+# --- MPPI base (Sigma_scale = 1.0 anchor; cost_w incl. w_r) ----------------
+mppi_base:
+  Sigma_diag_base: [0.05, 0.05]   # [u_cmd m²/s², r_cmd rad²/s²]; multiplied
+                                  # by Sigma_scale to produce Σ_diag.
+                                  # sqrt(0.05) ≈ 0.224 keeps r_cmd draw
+                                  # within rudder mechanical cap 0.524 rad
+                                  # and surge perturbation small.
+  rollout_dt: 0.05                # s; H * rollout_dt covers T_r ≈ 1.2 s
+                                  # at H ≥ 20.
+  cost_w:
+    e_perp: 10.0                  # cross-track penalty (10:1:0.1 ratio)
+    e_psi: 1.0                    # heading-error penalty
+    u_drift: 0.1                  # surge-deviation penalty (u − u_target)²
+    w_r: 0.5                      # r_cmd² control-effort term.
+                                  # w_r ∈ {0.05, 0.1} under-damp the rudder
+                                  # loop on the Nomoto plant: with Σ_scale=1.0
+                                  # (sqrt-r-noise ≈ 0.22 rad/s) the softmax
+                                  # picks corrective r_cmd > 0.5 rad/s in
+                                  # response to small e_perp, which
+                                  # over-shoots once the rudder catches up
+                                  # over T_r ≈ 1.2 s. Empirical PASS
+                                  # interval is w_r ≥ 0.15 (sup|e_⊥| ≈
+                                  # 0.28 m at w_r=0.15 → 0.06 m at w_r=0.3
+                                  # → 0.02 m at w_r=0.5, all on a 10-s
+                                  # benign straight at K=30 H=20 λ=1).
+                                  # Anchored at 0.5 here.
+
+# --- Simulation timing -------------------------------------------------------
+sim:
+  u_target: 1.5                   # m/s cruise (matches Φ_AUV R_min anchor)
+  t_end: 60.0                     # s; enough to traverse 30 m benign path
+                                  # (~20 s) plus ~40 s steady-state to
+                                  # measure sup|e_⊥| robustly across seeds.
+  dt: 0.01                        # s; outer integration step
+
+# --- Parallel dispatcher ----------------------------------------------------
+parallel:
+  n_jobs: 14                      # joblib loky workers
+  timeout_s: 3600                 # 1 h hard cap per row

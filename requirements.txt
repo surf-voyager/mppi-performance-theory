@@ -1,0 +1,26 @@
+# Runtime dependencies for the reduced-order (Python) simulation, the shared
+# MPPI controller, the closed-form theory functions, and the analysis layer.
+# Tested with Python 3.10.
+#
+# Install with:  pip install -r requirements.txt
+
+numpy>=1.23
+scipy>=1.9
+pandas>=1.5
+PyYAML>=6.0
+matplotlib>=3.6
+pyarrow>=10.0
+joblib>=1.3          # the Monte-Carlo dispatcher uses Parallel(return_as="generator")
+
+# Test runner (optional; only needed to run the test suite under sim_python/tests).
+pytest>=7.0
+
+# ----------------------------------------------------------------------------
+# Optional: the full-order HoloOcean (Fossen-dynamics) validation layer
+# (sim_holoocean) additionally requires the HoloOcean simulator and its Ocean
+# package plus a GPU. It is NOT needed to reproduce the reduced-order figures.
+# See the README for setup. Install separately, e.g.:
+#
+#   pip install holoocean==2.3.0
+#   # then download the Ocean world package via the holoocean CLI / API
+# ----------------------------------------------------------------------------

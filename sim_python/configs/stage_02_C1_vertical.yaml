@@ -1,0 +1,55 @@
+# sim_python/configs/stage_02_C1_vertical.yaml
+#
+# C1 vertical-channel sweep config.
+#
+# Total grid: 15 γ × 1 RPM × 10 seeds = 150 rows.
+# Reproduces the C1 vertical feasibility wall (accompanying paper, Sec. 4.1).
+#
+# Notes:
+# - Vertical pitch cap at 30° = π/6.
+# - γ_max = θ_ss − α anchor, ~21.5° at RPM 700 with the pitch cap on θ_ss.
+#   The γ axis straddles the wall (5 below γ_max, ~3 near the wall, 7 above)
+#   for a clean saturation transition curve.
+#
+# Vertical-channel controllers are pure pitch commands; the C1 wall is a
+# plant-level (pitch cap) wall, controller-agnostic, so no mppi_base block
+# is required for this config.
+
+# --- Stage metadata ----------------------------------------------------------
+stage: 02
+run_tag: c1_vertical
+scenario: c1_vertical_probe
+engine: py
+git_commit: ""                  # filled at runtime by the dispatcher (sha1 of HEAD)
+
+# Source of Φ_AUV measured envelope (θ_ss, α).
+phi_auv_source: published torpedo-AUV baseline study
+
+# --- Sampling axes (Cartesian grid + M seeds per cell) ----------------------
+sampling:
+  type: cartesian_grid
+  axes:
+    # Commanded flight-path angle (deg). 15 values straddling
+    # γ_max(700) ≈ 21.5° (pitch-capped) / 22.6° (uncapped anchor):
+    # 5 well below, 3 in the transition band, 7 well above.
+    gamma_path_deg:
+      values: [0, 5, 10, 15, 18, 20, 22, 24, 26, 28, 30, 32, 35, 38, 40]
+    # Single RPM column. RPM 700 is the canonical anchor.
+    rpm:
+      values: [700]
+  n_seeds_per_grid: 10          # M = 10 per cell
+  seed_master: 42               # per-row seed = seed_master * 10000 + row_idx
+
+# --- Simulation timing -------------------------------------------------------
+# No mppi_base block — vertical-channel commands are pure θ_cmd from the
+# scenario (γ_path + α(rpm) recovered from Φ_AUV); no MPPI sampling.
+sim:
+  t_end: 30.0                   # s; ample for pitch first-order tau_th=1.0 s
+                                # to settle (>>5 tau_th) so γ envelope is the
+                                # asymptote, not the transient.
+  dt: 0.01                      # s; outer integration step
+
+# --- Parallel dispatcher ----------------------------------------------------
+parallel:
+  n_jobs: 14                    # joblib loky workers
+  timeout_s: 600                # 10 min hard cap (≈ 8 min expected)
