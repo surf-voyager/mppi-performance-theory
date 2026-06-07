@@ -1,10 +1,11 @@
-# A geometric–bandwidth–coverage feasibility threshold for sampling-based predictive path-tracking of nonlinear AUVs
+# When can a sampling-based predictive controller track a path? A sharp large-deviation feasibility threshold, with application to nonlinear underactuated vehicles
 
 Reproducibility code for the paper
 
 > Z. Yan, X. Min, T. Chen, H. Chen,
-> *A geometric–bandwidth–coverage feasibility threshold for sampling-based
-> predictive path-tracking of nonlinear autonomous underwater vehicles.*
+> *When can a sampling-based predictive controller track a path? A sharp
+> large-deviation feasibility threshold, with application to nonlinear
+> underactuated vehicles.*
 
 This repository contains everything needed to reproduce the numerical results:
 the sampling-based **MPPI** controller, the **closed-form theory** functions
@@ -257,9 +258,9 @@ If you use this code, please cite the paper:
 
 ```bibtex
 @article{yan_mppi_feasibility,
-  title   = {A geometric--bandwidth--coverage feasibility threshold for
-             sampling-based predictive path-tracking of nonlinear autonomous
-             underwater vehicles},
+  title   = {When can a sampling-based predictive controller track a path?
+             A sharp large-deviation feasibility threshold, with application
+             to nonlinear underactuated vehicles},
   author  = {Yan, Zheping and Min, Xuyu and Chen, Tao and Chen, Hailun},
   note    = {College of Intelligent Systems Science and Engineering,
              Harbin Engineering University}
